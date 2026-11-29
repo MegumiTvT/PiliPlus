@@ -1,0 +1,52 @@
+name: Build Windows x64
+
+on:
+  workflow_dispatch: # 启用网页端手动一键触发按钮
+  push:
+    branches: [ main, dev ] # 推送代码或合并修改时自动触发
+
+jobs:
+  build:
+    runs-on: windows-latest
+
+    steps:
+      # 1. 拉取当前仓库源码
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      # 2. 在云端配置 Flutter 环境
+      - name: Setup Flutter
+        uses: subosito/flutter-action@v2
+        with:
+          channel: 'stable'
+          cache: true
+
+      # 3. 安装依赖包
+      - name: Install dependencies
+        run: flutter pub get
+
+      # 4. 执行 Windows Release 构建
+      - name: Build Windows
+        run: flutter build windows --release
+
+      # 5. 压缩编译输出目录
+      - name: Compress Output
+        shell: pwsh
+        run: |
+          # 兼容 Flutter 3.24+ 的 x64 路径及老版本路径
+          $TargetPath = if (Test-Path "build\windows\x64\runner\Release") {
+              "build\windows\x64\runner\Release"
+          } else {
+              "build\windows\runner\Release"
+          }
+          Compress-Archive -Path "$TargetPath\*" -DestinationPath "PiliPlus-Windows-x64.zip"
+
+      # 6. 上传压缩包至网页供下载
+      - name: Upload Windows Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PiliPlus-Windows-x64
+          path: PiliPlus-Windows-x64.zip
+          retention-days: 7
