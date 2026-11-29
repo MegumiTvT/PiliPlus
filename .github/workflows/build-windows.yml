@@ -26,6 +26,11 @@ jobs:
       # 3. 安装依赖包
       - name: Install dependencies
         run: flutter pub get
+        
+     # 3.5 应用 PiliPlus 专用的 Flutter SDK 补丁
+      - name: Apply Flutter SDK Patch
+        shell: pwsh
+        run: ./lib/scripts/patch.ps1
 
       # 4. 执行 Windows Release 构建
       - name: Build Windows
