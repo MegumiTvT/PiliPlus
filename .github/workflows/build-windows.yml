@@ -27,11 +27,15 @@ jobs:
       - name: Install dependencies
         run: flutter pub get
         
-     # 3.5 应用 PiliPlus 专用的 Flutter SDK 补丁
+  # 3.5 应用 PiliPlus 专用的 Flutter SDK 补丁
       - name: Apply Flutter SDK Patch
         shell: pwsh
-        run: ./lib/scripts/patch.ps1
-
+        run: |
+          $env:PUB_CACHE = "$env:LOCALAPPDATA\Pub\Cache"
+          if (-not (Test-Path "$HOME\.pub-cache")) {
+            New-Item -ItemType Junction -Path "$HOME\.pub-cache" -Target "$env:LOCALAPPDATA\Pub\Cache"
+          }
+          ./lib/scripts/patch.ps1
       # 4. 执行 Windows Release 构建
       - name: Build Windows
         run: flutter build windows --release
