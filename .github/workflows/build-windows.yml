@@ -31,6 +31,9 @@ jobs:
       - name: Apply Flutter SDK Patch
         shell: pwsh
         run: |
+          if ($env:FLUTTER_ROOT -and (Test-Path "$env:FLUTTER_ROOT\.git")) {
+            git -C "$env:FLUTTER_ROOT" checkout -- .
+          }
           $env:PUB_CACHE = "$env:LOCALAPPDATA\Pub\Cache"
           if (-not (Test-Path "$HOME\.pub-cache")) {
             New-Item -ItemType Junction -Path "$HOME\.pub-cache" -Target "$env:LOCALAPPDATA\Pub\Cache"
