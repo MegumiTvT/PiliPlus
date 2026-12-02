@@ -218,6 +218,48 @@ void main() {
     expect(model.dash?.audio?.single.mimeType, 'audio/mp4');
   });
 
+  test('decodes HTTP 200 gRPC body when trailers omit grpc-status', () {
+    final reply = PlayViewReply(
+      videoInfo: VideoInfo(
+        quality: 64,
+        format: 'flv720',
+        timelength: Int64(1206833),
+        streamList: [
+          Stream(
+            streamInfo: StreamInfo(
+              quality: 120,
+              format: 'hdflv2',
+              newDescription: '4K 超高清',
+              displayDesc: '4K',
+            ),
+            dashVideo: DashVideo(
+              baseUrl: 'http://pcdn.example.invalid:8000/video.m4s',
+              bandwidth: 15919759,
+              codecid: 12,
+              frameRate: '59.937',
+              width: 3840,
+              height: 2160,
+            ),
+          ),
+        ],
+      ),
+    );
+
+    final result = CustomPlayUrlGrpc.fromHttpResponse(
+      CustomPlayUrlHttpResponse(
+        httpStatus: 200,
+        grpcStatus: null,
+        body: CustomPlayUrlGrpc.encodeGrpcFrame(
+          Uint8List.fromList(reply.writeToBuffer()),
+        ),
+      ),
+    );
+
+    expect(result.succeeded, isTrue);
+    expect(result.model?.dash?.video?.single.id, 120);
+    expect(CustomPlayUrlGrpc.lastStatusSummary, '命中 gRPC：最高 120 (1轨)');
+  });
+
   test('rejects unsupported and relative stream addresses', () {
     final reply = PlayViewReply(
       videoInfo: VideoInfo(
@@ -333,7 +375,7 @@ void main() {
       expect(attempt.fallbackReason, 'grpc_error');
       expect(
         CustomPlayUrlGrpc.lastStatusSummary,
-        '回退 REST：grpc_error (http=200, grpc=7)',
+        '回退 REST：grpc_error (http=200, grpc=7, body=0B)',
       );
       for (final secret in [
         'fixture-key',
@@ -343,6 +385,23 @@ void main() {
       ]) {
         expect(CustomPlayUrlGrpc.lastStatusSummary, isNot(contains(secret)));
       }
+    });
+
+    test('falls back when grpc-status is omitted and body is empty', () {
+      final attempt = CustomPlayUrlGrpc.fromHttpResponse(
+        CustomPlayUrlHttpResponse(
+          httpStatus: 200,
+          grpcStatus: null,
+          body: Uint8List(0),
+        ),
+      );
+
+      expect(attempt.model, isNull);
+      expect(attempt.fallbackReason, 'grpc_error');
+      expect(
+        CustomPlayUrlGrpc.lastStatusSummary,
+        '回退 REST：grpc_error (http=200, grpc=unknown, body=0B)',
+      );
     });
 
     test('does not expose non-numeric gRPC status text in diagnostics', () {
@@ -356,7 +415,7 @@ void main() {
 
       expect(
         CustomPlayUrlGrpc.lastStatusSummary,
-        '回退 REST：grpc_error (http=200, grpc=unknown)',
+        '回退 REST：grpc_error (http=200, grpc=unknown, body=0B)',
       );
       expect(CustomPlayUrlGrpc.lastStatusSummary, isNot(contains('fixture-key')));
     });

@@ -316,7 +316,10 @@ abstract final class CustomPlayUrlGrpc {
     if (response.httpStatus != 200) {
       return _responseFallback('http_error', response);
     }
-    if (response.grpcStatus != '0') {
+    if (response.grpcStatus != null && response.grpcStatus != '0') {
+      return _responseFallback('grpc_error', response);
+    }
+    if (response.grpcStatus == null && response.body.length < 5) {
       return _responseFallback('grpc_error', response);
     }
 
@@ -359,7 +362,7 @@ abstract final class CustomPlayUrlGrpc {
     return CustomPlayUrlAttempt.fallback(
       reason,
       statusSummary:
-          '回退 REST：$reason (http=${response.httpStatus}, grpc=$safeGrpcStatus)',
+          '回退 REST：$reason (http=${response.httpStatus}, grpc=$safeGrpcStatus, body=${response.body.length}B)',
     );
   }
 
