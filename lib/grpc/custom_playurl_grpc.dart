@@ -95,6 +95,7 @@ abstract final class CustomPlayUrlGrpc {
   static const _channel = 'master';
   static const _platform = 'android';
   static const _mobiApp = 'android';
+  static const _minAcceptedQuality = 116;
   static String _lastStatusSummary = '尚未尝试自定义 gRPC 解析';
 
   static String get lastStatusSummary => _lastStatusSummary;
@@ -207,7 +208,7 @@ abstract final class CustomPlayUrlGrpc {
     final bytes = BytesBuilder(copy: false);
     _writeVarintField(bytes, 1, aid);
     _writeVarintField(bytes, 2, cid);
-    _writeVarintField(bytes, 3, quality);
+    _writeVarintField(bytes, 3, 64);
     _writeVarintField(bytes, 5, 400);
     _writeStringField(bytes, 9, 'main.ugc-video-detail.0.0');
     _writeStringField(bytes, 10, 'search.search-result.0.0');
@@ -257,9 +258,10 @@ abstract final class CustomPlayUrlGrpc {
       oid: '302780',
     );
     const userAgent =
-        'Mozilla/5.0 BiliDroid/$_versionName (bbcallen@gmail.com) '
-        'os/android model/SM-S9280 mobi_app/$_mobiApp build/$_build '
-        'channel/$_channel innerVer/$_build osVer/12 network/2';
+        'Dalvik/2.1.0 (Linux; U; Android 12; SM-S9280 Build/705addc.0) '
+        '$_versionName os/android model/SM-S9280 mobi_app/$_mobiApp '
+        'build/$_build channel/$_channel innerVer/7141110 osVer/12 '
+        'network/2 grpc-java-cronet/1.36.1';
 
     return {
       'content-type': 'application/grpc',
@@ -273,15 +275,18 @@ abstract final class CustomPlayUrlGrpc {
       'x-bili-aurora-zone': '',
       'x-bili-trace-id': Constants.traceId,
       'buvid': credentials.buvid,
-      'x-bili-fawkes-req-bin': base64Encode(fawkes.writeToBuffer()),
-      'x-bili-metadata-bin': base64Encode(metadata.writeToBuffer()),
-      'x-bili-device-bin': base64Encode(device.writeToBuffer()),
-      'x-bili-network-bin': base64Encode(networkMetadata.writeToBuffer()),
-      'x-bili-locale-bin': base64Encode(locale.writeToBuffer()),
+      'x-bili-fawkes-req-bin': _encodeBinHeader(fawkes.writeToBuffer()),
+      'x-bili-metadata-bin': _encodeBinHeader(metadata.writeToBuffer()),
+      'x-bili-device-bin': _encodeBinHeader(device.writeToBuffer()),
+      'x-bili-network-bin': _encodeBinHeader(networkMetadata.writeToBuffer()),
+      'x-bili-locale-bin': _encodeBinHeader(locale.writeToBuffer()),
       'x-bili-restriction-bin': '',
       'x-bili-exps-bin': '',
     };
   }
+
+  static String _encodeBinHeader(List<int> bytes) =>
+      base64Encode(bytes).replaceAll('=', '');
 
   @visibleForTesting
   static Uint8List encodeGrpcFrame(Uint8List message, {bool gzip = true}) {
@@ -338,6 +343,12 @@ abstract final class CustomPlayUrlGrpc {
       final highest = videos.map((video) => video.id).reduce(
         (left, right) => left > right ? left : right,
       );
+      if (highest < _minAcceptedQuality) {
+        return CustomPlayUrlAttempt.fallback(
+          'low_quality',
+          statusSummary: '回退 REST：low_quality_$highest (${videos.length}轨)',
+        );
+      }
       if (kDebugMode) {
         debugPrint(
           '$_logPrefix success highestQuality=$highest '

@@ -27,7 +27,7 @@ void main() {
 
       expect(request[1], const _WireField(0, 123456));
       expect(request[2], const _WireField(0, 654321));
-      expect(request[3], const _WireField(0, 120));
+      expect(request[3], const _WireField(0, 64));
       expect(request[5], const _WireField(0, 400));
       expect(
         request[9],
@@ -55,19 +55,19 @@ void main() {
         sessionId: 'fixture-session',
       );
       final metadata = Metadata.fromBuffer(
-        base64Decode(headers['x-bili-metadata-bin']!),
+        base64Decode(base64.normalize(headers['x-bili-metadata-bin']!)),
       );
       final device = Device.fromBuffer(
-        base64Decode(headers['x-bili-device-bin']!),
+        base64Decode(base64.normalize(headers['x-bili-device-bin']!)),
       );
       final fawkes = FawkesReq.fromBuffer(
-        base64Decode(headers['x-bili-fawkes-req-bin']!),
+        base64Decode(base64.normalize(headers['x-bili-fawkes-req-bin']!)),
       );
       final locale = Locale.fromBuffer(
-        base64Decode(headers['x-bili-locale-bin']!),
+        base64Decode(base64.normalize(headers['x-bili-locale-bin']!)),
       );
       final networkMetadata = network.Network.fromBuffer(
-        base64Decode(headers['x-bili-network-bin']!),
+        base64Decode(base64.normalize(headers['x-bili-network-bin']!)),
       );
 
       expect(metadata.accessKey, 'fixture-key');
@@ -90,15 +90,21 @@ void main() {
       expect(headers['x-bili-mid'], '42');
       expect(headers['buvid'], 'fixture-buvid');
       expect(headers['x-bili-trace-id'], isNotEmpty);
-      expect(headers['user-agent'], contains('BiliDroid/7.14.1'));
+      expect(headers['user-agent'], contains('Dalvik/2.1.0'));
+      expect(headers['user-agent'], contains('7.14.1'));
       expect(headers['user-agent'], contains('build/7141100'));
+      expect(headers['x-bili-metadata-bin'], isNot(contains('=')));
+      expect(headers['x-bili-device-bin'], isNot(contains('=')));
+      expect(headers['x-bili-fawkes-req-bin'], isNot(contains('=')));
+      expect(headers['x-bili-locale-bin'], isNot(contains('=')));
+      expect(headers['x-bili-network-bin'], isNot(contains('=')));
       expect(headers['grpc-encoding'], 'gzip');
       expect(headers['grpc-accept-encoding'], 'identity,gzip');
       expect(headers.containsKey('te'), isFalse);
       expect(headers['content-type'], 'application/grpc');
     });
 
-    test('keeps the requested HDR Vivid quality in the qn field', () {
+    test('aligns request qn to captured 64 even when higher quality is asked', () {
       final request = _parseRequest(
         CustomPlayUrlGrpc.encodePlayViewRequest(
           aid: 123456,
@@ -107,7 +113,7 @@ void main() {
         ),
       );
 
-      expect(request[3], const _WireField(0, 129));
+      expect(request[3], const _WireField(0, 64));
     });
   });
 
@@ -286,6 +292,45 @@ void main() {
 
     expect(result.model, isNull);
     expect(result.fallbackReason, 'empty_video_streams');
+  });
+
+  test('falls back to REST when only low quality streams (<= 32) return', () {
+    final reply = PlayViewReply(
+      videoInfo: VideoInfo(
+        quality: 32,
+        streamList: [
+          Stream(
+            streamInfo: StreamInfo(quality: 32, format: 'flv480'),
+            dashVideo: DashVideo(
+              baseUrl: 'http://pcdn.example.invalid:8000/480.m4s',
+              bandwidth: 400000,
+              codecid: 12,
+            ),
+          ),
+          Stream(
+            streamInfo: StreamInfo(quality: 16, format: 'mp4'),
+            dashVideo: DashVideo(
+              baseUrl: 'http://pcdn.example.invalid:8000/360.m4s',
+              bandwidth: 250000,
+              codecid: 12,
+            ),
+          ),
+        ],
+      ),
+    );
+    final result = CustomPlayUrlGrpc.fromHttpResponse(
+      CustomPlayUrlHttpResponse(
+        httpStatus: 200,
+        grpcStatus: '0',
+        body: CustomPlayUrlGrpc.encodeGrpcFrame(
+          Uint8List.fromList(reply.writeToBuffer()),
+        ),
+      ),
+    );
+
+    expect(result.model, isNull);
+    expect(result.fallbackReason, 'low_quality');
+    expect(CustomPlayUrlGrpc.lastStatusSummary, '回退 REST：low_quality_32 (2轨)');
   });
 
   test('normalizes a List<int> response body to Uint8List', () {
