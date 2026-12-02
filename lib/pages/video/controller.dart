@@ -8,6 +8,7 @@ import 'package:PiliPlus/common/style.dart';
 import 'package:PiliPlus/common/widgets/pair.dart';
 import 'package:PiliPlus/common/widgets/progress_bar/segment_progress_bar.dart';
 import 'package:PiliPlus/common/widgets/scaffold/mini_scaffold.dart';
+import 'package:PiliPlus/grpc/custom_playurl_grpc.dart';
 import 'package:PiliPlus/grpc/bilibili/app/listener/v1.pbenum.dart'
     show PlaylistSource;
 import 'package:PiliPlus/grpc/dm.dart';
@@ -830,7 +831,18 @@ class VideoDetailController extends GetxController
     queryVideoUrl(fromReset: true);
   }
 
-  Future<LoadingState<PlayUrlModel>> _getVideoUrl(int quality) {
+  Future<LoadingState<PlayUrlModel>> _getVideoUrl(int quality) async {
+    if (videoType == VideoType.ugc && Pref.customPlayUrlGrpc) {
+      final attempt = await CustomPlayUrlGrpc.fetch(
+        aid: aid,
+        cid: cid.value,
+        quality: quality,
+      );
+      if (attempt.model case final model?) {
+        return Success(model);
+      }
+    }
+
     return VideoHttp.videoUrl(
       cid: cid.value,
       bvid: bvid,

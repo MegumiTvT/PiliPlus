@@ -3,7 +3,7 @@ name: Build Windows x64
 on:
   workflow_dispatch: # 启用网页端手动一键触发按钮
   push:
-    branches: [ main, dev ] # 推送代码或合并修改时自动触发
+    branches: [ main, dev, codex/custom-playurl-grpc ] # 推送代码或合并修改时自动触发
 
 jobs:
   build:
@@ -36,6 +36,11 @@ jobs:
             New-Item -ItemType Junction -Path "$HOME\.pub-cache" -Target "$env:LOCALAPPDATA\Pub\Cache"
           }
           ./lib/scripts/patch.ps1
+      # 3.6 执行自定义 PlayURL 模块静态检查与单测
+      - name: Analyze custom PlayURL gRPC module
+        run: dart analyze lib/grpc/custom_playurl_grpc.dart test/custom_playurl_grpc_test.dart lib/utils/storage_key.dart lib/utils/storage_pref.dart lib/pages/setting/models/video_settings.dart lib/pages/video/controller.dart
+      - name: Test custom PlayURL gRPC module
+        run: flutter test test/custom_playurl_grpc_test.dart
       # 4. 执行 Windows Release 构建
       - name: Build Windows
         run: flutter build windows --release

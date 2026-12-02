@@ -22,6 +22,7 @@ abstract final class SettingBoxKey {
       videoSync = 'videoSync',
       autosync = 'autosync',
       p1080 = 'p1080',
+      customPlayUrlGrpc = 'customPlayUrlGrpc',
       enableAutoEnter = 'enableAutoEnter',
       enableAutoExit = 'enableAutoExit',
       enableOnlineTotal = 'enableOnlineTotal',

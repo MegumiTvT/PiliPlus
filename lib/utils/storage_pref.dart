@@ -761,6 +761,9 @@ abstract final class Pref {
   static bool get enableHttp2 =>
       _setting.get(SettingBoxKey.enableHttp2, defaultValue: false);
 
+  static bool get customPlayUrlGrpc =>
+      _setting.get(SettingBoxKey.customPlayUrlGrpc, defaultValue: false);
+
   static ReplySortType get replySortType =>
       ReplySortType.values[_setting.get(
         SettingBoxKey.replySortType,

@@ -35,6 +35,13 @@ List<SettingsModel> get videoSettings => [
     setKey: SettingBoxKey.p1080,
     defaultVal: true,
   ),
+  const SwitchModel(
+    title: '自定义 4K 视频流解析（实验）',
+    subtitle: '仅普通投稿视频尝试自定义 gRPC 解析，异常时自动回退',
+    leading: Icon(Icons.high_quality_outlined),
+    setKey: SettingBoxKey.customPlayUrlGrpc,
+    defaultVal: false,
+  ),
   NormalModel(
     title: 'B站定向流量支持',
     subtitle: '若套餐含B站定向流量，则会自动使用。可查阅运营商的流量记录确认。',
