@@ -8,6 +8,7 @@ import 'package:material_ui/material_ui.dart' hide ListTile;
 class SetSwitchItem extends StatefulWidget {
   final String title;
   final String? subtitle;
+  final String? Function()? getSubtitle;
   final String setKey;
   final bool defaultVal;
   final ValueChanged<bool>? onChanged;
@@ -22,6 +23,7 @@ class SetSwitchItem extends StatefulWidget {
     super.key,
     required this.title,
     this.subtitle,
+    this.getSubtitle,
     required this.setKey,
     this.defaultVal = false,
     this.onChanged,
@@ -100,17 +102,20 @@ class _SetSwitchItemState extends State<SetSwitchItem> {
       ),
     );
 
-    Widget child(Widget? trailing) => ListTile(
-      contentPadding: widget.contentPadding,
-      enabled: widget.onTap == null ? true : val,
-      onTap: widget.onTap == null ? switchChange : () => widget.onTap!(context),
-      title: Text(widget.title, style: titleStyle),
-      subtitle: widget.subtitle != null
-          ? Text(widget.subtitle!, style: subTitleStyle)
-          : null,
-      leading: widget.leading,
-      trailing: trailing,
-    );
+    Widget child(Widget? trailing) {
+      final subtitle = widget.getSubtitle?.call() ?? widget.subtitle;
+      return ListTile(
+        contentPadding: widget.contentPadding,
+        enabled: widget.onTap == null ? true : val,
+        onTap: widget.onTap == null
+            ? switchChange
+            : () => widget.onTap!(context),
+        title: Text(widget.title, style: titleStyle),
+        subtitle: subtitle != null ? Text(subtitle, style: subTitleStyle) : null,
+        leading: widget.leading,
+        trailing: trailing,
+      );
+    }
 
     if (widget.isSplit) {
       return Row(

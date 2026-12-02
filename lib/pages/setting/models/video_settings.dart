@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:PiliPlus/grpc/custom_playurl_grpc.dart';
 import 'package:PiliPlus/models/common/video/base_quality.dart';
 import 'package:PiliPlus/models/common/video/cdn_type.dart';
 import 'package:PiliPlus/models/common/video/video_decode_type.dart';
@@ -35,9 +36,9 @@ List<SettingsModel> get videoSettings => [
     setKey: SettingBoxKey.p1080,
     defaultVal: true,
   ),
-  const SwitchModel(
+  SwitchModel(
     title: '自定义 4K 视频流解析（实验）',
-    subtitle: '仅普通投稿视频尝试自定义 gRPC 解析，异常时自动回退',
+    getSubtitle: () => CustomPlayUrlGrpc.lastStatusSummary,
     leading: Icon(Icons.high_quality_outlined),
     setKey: SettingBoxKey.customPlayUrlGrpc,
     defaultVal: false,

@@ -159,6 +159,7 @@ class NormalModel extends SettingsModel {
 class SwitchModel extends SettingsModel {
   @override
   final String? title;
+  final String? Function()? getSubtitle;
   final String setKey;
   final bool defaultVal;
   final ValueChanged<bool>? onChanged;
@@ -171,6 +172,7 @@ class SwitchModel extends SettingsModel {
     super.contentPadding,
     super.titleStyle,
     required String this.title,
+    this.getSubtitle,
     required this.setKey,
     this.defaultVal = false,
     this.onChanged,
@@ -189,12 +191,13 @@ class SwitchModel extends SettingsModel {
   @override
   String get effectiveTitle => title!;
   @override
-  String? get effectiveSubtitle => subtitle;
+  String? get effectiveSubtitle => getSubtitle?.call() ?? subtitle;
 
   @override
   Widget get widget => SetSwitchItem(
     title: title!,
     subtitle: subtitle,
+    getSubtitle: getSubtitle,
     setKey: setKey,
     defaultVal: defaultVal,
     onChanged: onChanged,

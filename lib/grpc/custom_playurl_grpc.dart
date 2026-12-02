@@ -63,10 +63,25 @@ class CustomPlayUrlAttempt {
 
   bool get succeeded => model != null;
 
-  factory CustomPlayUrlAttempt.success(PlayUrlModel model) =>
-      CustomPlayUrlAttempt._(model: model);
+  factory CustomPlayUrlAttempt.success(PlayUrlModel model) {
+    final videos = model.dash?.video ?? const [];
+    final highestQuality = videos.fold<int>(
+      0,
+      (highest, video) => video.id > highest ? video.id : highest,
+    );
+    CustomPlayUrlGrpc._recordStatusSummary(
+      '命中 gRPC：最高 $highestQuality (${videos.length}轨)',
+    );
+    return CustomPlayUrlAttempt._(model: model);
+  }
 
-  factory CustomPlayUrlAttempt.fallback(String reason) {
+  factory CustomPlayUrlAttempt.fallback(
+    String reason, {
+    String? statusSummary,
+  }) {
+    CustomPlayUrlGrpc._recordStatusSummary(
+      statusSummary ?? '回退 REST：$reason',
+    );
     if (kDebugMode) debugPrint('$_logPrefix fallback reason=$reason');
     return CustomPlayUrlAttempt._(fallbackReason: reason);
   }
@@ -80,6 +95,13 @@ abstract final class CustomPlayUrlGrpc {
   static const _channel = 'master';
   static const _platform = 'android';
   static const _mobiApp = 'android';
+  static String _lastStatusSummary = '尚未尝试自定义 gRPC 解析';
+
+  static String get lastStatusSummary => _lastStatusSummary;
+
+  static void _recordStatusSummary(String value) {
+    _lastStatusSummary = value;
+  }
 
   static Uri get _endpointUri => Uri.parse(endpoint);
 
@@ -241,7 +263,6 @@ abstract final class CustomPlayUrlGrpc {
 
     return {
       'content-type': 'application/grpc',
-      'te': 'trailers',
       'grpc-encoding': 'gzip',
       'grpc-accept-encoding': 'identity,gzip',
       'grpc-timeout': '18S',
@@ -293,23 +314,23 @@ abstract final class CustomPlayUrlGrpc {
     CustomPlayUrlHttpResponse response,
   ) {
     if (response.httpStatus != 200) {
-      return CustomPlayUrlAttempt.fallback('http_error');
+      return _responseFallback('http_error', response);
     }
     if (response.grpcStatus != '0') {
-      return CustomPlayUrlAttempt.fallback('grpc_error');
+      return _responseFallback('grpc_error', response);
     }
 
     try {
       final reply = PlayViewReply.fromBuffer(decodeGrpcFrame(response.body));
       if (!reply.hasVideoInfo()) {
-        return CustomPlayUrlAttempt.fallback('empty_video_streams');
+        return _responseFallback('empty_video_streams', response);
       }
       final model = _toPlayUrlModel(reply.videoInfo);
       final videos = model.dash?.video;
       if (videos == null ||
           videos.isEmpty ||
           !videos.any((video) => _hasPlayableUrl(video.baseUrl, video.backupUrl))) {
-        return CustomPlayUrlAttempt.fallback('empty_video_streams');
+        return _responseFallback('empty_video_streams', response);
       }
       final highest = videos.map((video) => video.id).reduce(
         (left, right) => left > right ? left : right,
@@ -322,8 +343,24 @@ abstract final class CustomPlayUrlGrpc {
       }
       return CustomPlayUrlAttempt.success(model);
     } catch (_) {
-      return CustomPlayUrlAttempt.fallback('decode_error');
+      return _responseFallback('decode_error', response);
     }
+  }
+
+  static CustomPlayUrlAttempt _responseFallback(
+    String reason,
+    CustomPlayUrlHttpResponse response,
+  ) {
+    final grpcStatus = response.grpcStatus;
+    final safeGrpcStatus =
+        grpcStatus != null && RegExp(r'^\d+$').hasMatch(grpcStatus)
+        ? grpcStatus
+        : 'unknown';
+    return CustomPlayUrlAttempt.fallback(
+      reason,
+      statusSummary:
+          '回退 REST：$reason (http=${response.httpStatus}, grpc=$safeGrpcStatus)',
+    );
   }
 
   static PlayUrlModel _toPlayUrlModel(VideoInfo info) {
@@ -406,12 +443,22 @@ abstract final class CustomPlayUrlGrpc {
   }
 
   static bool _hasPlayableUrl(String? baseUrl, List<String>? backupUrl) =>
-      _isHttpsUrl(baseUrl) || (backupUrl?.any(_isHttpsUrl) ?? false);
+      _isSupportedHttpUrl(baseUrl) ||
+      (backupUrl?.any(_isSupportedHttpUrl) ?? false);
 
-  static bool _isHttpsUrl(String? value) {
+  static bool _isSupportedHttpUrl(String? value) {
     if (value == null || value.isEmpty) return false;
     final uri = Uri.tryParse(value);
-    return uri != null && uri.scheme == 'https' && uri.host.isNotEmpty;
+    return uri != null &&
+        (uri.scheme == 'http' || uri.scheme == 'https') &&
+        uri.host.isNotEmpty;
+  }
+
+  @visibleForTesting
+  static Uint8List normalizeResponseBody(Object? data) {
+    if (data is Uint8List) return data;
+    if (data is List<int>) return Uint8List.fromList(data);
+    throw const FormatException('gRPC body is not bytes');
   }
 
   static String? _codecForCodecid(int codecid) => switch (codecid) {
@@ -472,7 +519,7 @@ abstract final class CustomPlayUrlGrpc {
     )..httpClientAdapter = Http2Adapter(connectionManager);
 
     try {
-      final response = await dio.post<Uint8List>(
+      final response = await dio.post<Object?>(
         uri.toString(),
         data: body,
         options: Options(
@@ -481,13 +528,10 @@ abstract final class CustomPlayUrlGrpc {
           validateStatus: (_) => true,
         ),
       );
-      final data = response.data;
-      if (data is! Uint8List) {
-        throw const FormatException('gRPC body is not bytes');
-      }
+      final data = normalizeResponseBody(response.data);
       return CustomPlayUrlHttpResponse(
         httpStatus: response.statusCode ?? 0,
-        grpcStatus: response.headers.value('grpc-status'),
+        grpcStatus: response.headers.value('Grpc-Status'),
         body: data,
       );
     } finally {

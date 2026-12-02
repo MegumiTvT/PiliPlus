@@ -41,7 +41,7 @@ jobs:
           ./lib/scripts/patch.ps1
       # 3.6 执行自定义 PlayURL 模块静态检查与单测
       - name: Analyze custom PlayURL gRPC module
-        run: dart analyze lib/grpc/custom_playurl_grpc.dart test/custom_playurl_grpc_test.dart lib/utils/storage_key.dart lib/utils/storage_pref.dart lib/pages/setting/models/video_settings.dart lib/pages/video/controller.dart
+        run: dart analyze lib/grpc/custom_playurl_grpc.dart test/custom_playurl_grpc_test.dart lib/utils/storage_key.dart lib/utils/storage_pref.dart lib/pages/setting/models/model.dart lib/pages/setting/models/video_settings.dart lib/pages/setting/widgets/switch_item.dart lib/pages/video/controller.dart
       - name: Test custom PlayURL gRPC module
         run: flutter test test/custom_playurl_grpc_test.dart
       # 4. 执行 Windows Release 构建

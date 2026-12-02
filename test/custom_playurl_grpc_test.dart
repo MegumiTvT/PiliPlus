@@ -94,6 +94,20 @@ void main() {
       expect(headers['user-agent'], contains('build/7141100'));
       expect(headers['grpc-encoding'], 'gzip');
       expect(headers['grpc-accept-encoding'], 'identity,gzip');
+      expect(headers.containsKey('te'), isFalse);
+      expect(headers['content-type'], 'application/grpc');
+    });
+
+    test('keeps the requested HDR Vivid quality in the qn field', () {
+      final request = _parseRequest(
+        CustomPlayUrlGrpc.encodePlayViewRequest(
+          aid: 123456,
+          cid: 654321,
+          quality: 129,
+        ),
+      );
+
+      expect(request[3], const _WireField(0, 129));
     });
   });
 
@@ -113,13 +127,32 @@ void main() {
               displayDesc: '4K',
             ),
             dashVideo: DashVideo(
-              baseUrl: 'https://example.invalid/video.m4s',
-              backupUrl: ['https://backup.example.invalid/video.m4s'],
+              baseUrl: 'http://pcdn.example.invalid:8000/video.m4s',
+              backupUrl: ['http://backup.example.invalid:8000/video.m4s'],
               bandwidth: 15919759,
               codecid: 12,
               frameRate: '59.937',
               width: 3840,
               height: 2160,
+            ),
+          ),
+          Stream(
+            streamInfo: StreamInfo(
+              quality: 116,
+              format: 'hdflv2',
+              newDescription: '1080P 60帧',
+              displayDesc: '1080P60',
+            ),
+            dashVideo: DashVideo(
+              baseUrl: 'relative/video-1080p60.m4s',
+              backupUrl: [
+                'http://pcdn.example.invalid:8000/video-1080p60.m4s',
+              ],
+              bandwidth: 8000000,
+              codecid: 12,
+              frameRate: '59.937',
+              width: 1920,
+              height: 1080,
             ),
           ),
           Stream(
@@ -164,14 +197,14 @@ void main() {
     expect(model.format, 'flv720');
     expect(model.timeLength, 1206833);
     expect(model.videoCodecid, 7);
-    expect(model.supportFormats?.length, 2);
+    expect(model.supportFormats?.length, 3);
     expect(model.supportFormats?.first.quality, 120);
     expect(model.supportFormats?.first.newDesc, '4K 超高清');
 
     final video = model.dash!.video!.first;
     expect(video.id, 120);
-    expect(video.baseUrl, 'https://example.invalid/video.m4s');
-    expect(video.backupUrl, ['https://backup.example.invalid/video.m4s']);
+    expect(video.baseUrl, 'http://pcdn.example.invalid:8000/video.m4s');
+    expect(video.backupUrl, ['http://backup.example.invalid:8000/video.m4s']);
     expect(video.bandWidth, 15919759);
     expect(video.width, 3840);
     expect(video.height, 2160);
@@ -179,17 +212,22 @@ void main() {
     expect(video.codecid, 12);
     expect(video.codecs, 'hev1');
     expect(video.mimeType, 'video/mp4');
+    expect(model.dash!.video!.map((item) => item.id), [120, 116, 64]);
+    expect(CustomPlayUrlGrpc.lastStatusSummary, '命中 gRPC：最高 120 (3轨)');
     expect(model.dash?.audio?.single.id, 30232);
     expect(model.dash?.audio?.single.mimeType, 'audio/mp4');
   });
 
-  test('rejects non-HTTPS stream addresses so REST can be used', () {
+  test('rejects unsupported and relative stream addresses', () {
     final reply = PlayViewReply(
       videoInfo: VideoInfo(
         streamList: [
           Stream(
             streamInfo: StreamInfo(quality: 120, format: 'hdflv2'),
-            dashVideo: DashVideo(baseUrl: 'not-a-valid-url'),
+            dashVideo: DashVideo(
+              baseUrl: 'ftp://example.invalid/video.m4s',
+              backupUrl: ['relative/video.m4s', 'http:///missing-host.m4s'],
+            ),
           ),
         ],
       ),
@@ -206,6 +244,13 @@ void main() {
 
     expect(result.model, isNull);
     expect(result.fallbackReason, 'empty_video_streams');
+  });
+
+  test('normalizes a List<int> response body to Uint8List', () {
+    final result = CustomPlayUrlGrpc.normalizeResponseBody([0, 1, 2, 255]);
+
+    expect(result, isA<Uint8List>());
+    expect(result, [0, 1, 2, 255]);
   });
 
   group('automatic fallback', () {
@@ -255,6 +300,10 @@ void main() {
       );
 
       expect(attempt.fallbackReason, 'missing_access_key');
+      expect(
+        CustomPlayUrlGrpc.lastStatusSummary,
+        '回退 REST：missing_access_key',
+      );
       expect(sent, isFalse);
     });
 
@@ -282,6 +331,34 @@ void main() {
 
       expect(attempt.model, isNull);
       expect(attempt.fallbackReason, 'grpc_error');
+      expect(
+        CustomPlayUrlGrpc.lastStatusSummary,
+        '回退 REST：grpc_error (http=200, grpc=7)',
+      );
+      for (final secret in [
+        'fixture-key',
+        'fixture-eid',
+        'fixture-buvid',
+        'grpc.biliapi.net',
+      ]) {
+        expect(CustomPlayUrlGrpc.lastStatusSummary, isNot(contains(secret)));
+      }
+    });
+
+    test('does not expose non-numeric gRPC status text in diagnostics', () {
+      CustomPlayUrlGrpc.fromHttpResponse(
+        CustomPlayUrlHttpResponse(
+          httpStatus: 200,
+          grpcStatus: '7 authorization=fixture-key',
+          body: Uint8List(0),
+        ),
+      );
+
+      expect(
+        CustomPlayUrlGrpc.lastStatusSummary,
+        '回退 REST：grpc_error (http=200, grpc=unknown)',
+      );
+      expect(CustomPlayUrlGrpc.lastStatusSummary, isNot(contains('fixture-key')));
     });
   });
 }
