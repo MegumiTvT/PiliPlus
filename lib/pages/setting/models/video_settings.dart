@@ -39,7 +39,7 @@ List<SettingsModel> get videoSettings => [
   SwitchModel(
     title: '自定义 4K 视频流解析（实验）',
     getSubtitle: () => CustomPlayUrlGrpc.lastStatusSummary,
-    leading: Icon(Icons.high_quality_outlined),
+    leading: const Icon(Icons.high_quality_outlined),
     setKey: SettingBoxKey.customPlayUrlGrpc,
     defaultVal: false,
   ),

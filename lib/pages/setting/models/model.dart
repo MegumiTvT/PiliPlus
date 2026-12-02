@@ -186,7 +186,8 @@ class SwitchModel extends SettingsModel {
     this.needReboot = false,
     this.onChanged,
     this.onTap,
-  }) : title = null;
+  }) : title = null,
+       getSubtitle = null;
 
   @override
   String get effectiveTitle => title!;
