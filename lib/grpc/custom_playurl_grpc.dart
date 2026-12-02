@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io' show ZLibDecoder;
 import 'dart:typed_data';
 
 import 'package:PiliPlus/common/constants.dart';
@@ -235,7 +234,7 @@ abstract final class CustomPlayUrlGrpc {
       type: network.NetworkType.WIFI,
       oid: '302780',
     );
-    final userAgent =
+    const userAgent =
         'Mozilla/5.0 BiliDroid/$_versionName (bbcallen@gmail.com) '
         'os/android model/SM-S9280 mobi_app/$_mobiApp build/$_build '
         'channel/$_channel innerVer/$_build osVer/12 network/2';
@@ -285,7 +284,7 @@ abstract final class CustomPlayUrlGrpc {
     }
     final body = Uint8List.sublistView(frame, 5);
     return compressionFlag == 1
-        ? Uint8List.fromList(ZLibDecoder(gzip: true).convert(body))
+        ? const GZipDecoder().decodeBytes(body)
         : body;
   }
 
